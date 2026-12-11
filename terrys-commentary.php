@@ -3,7 +3,7 @@
 Plugin Name: Terry's commentary
 Plugin URI: http://terrychay.com/wordpress-plugins/terrys-commentary
 Description: Make commentary a tooltip, support tooltips
-Version: 1.0
+Version: 1.1
 Author: terry chay
 Author URI: http://terrychay.com
 License: GPLv2 or later
@@ -15,7 +15,7 @@ License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * @see  http://osvaldas.info/elegant-css-and-jquery-tooltip-responsive-mobile-friendly  The JS and CSS files
  */
 class tccomment {
-	const VERSION = '1.0';
+	const VERSION = '1.1';
 	//private $_this_dir;
 	//
 	// INITIALIZATIONS
@@ -48,6 +48,8 @@ class tccomment {
 	public function run() {
 		add_action( 'init', array($this,'add_tooltip_shortcode') );
 		add_shortcode( 'commentary', array('tccomment','shortcode') );
+		// after do_blocks (9, registered first), before do_shortcode (11)
+		add_filter( 'the_content', array('tccomment','filter_fix_quotes'), 9 );
 		add_action( 'wp_enqueue_scripts', array('tccomment','enqueue_scripts') );
 	}
 	//
@@ -100,6 +102,30 @@ class tccomment {
 	 * @param  string $content just have
 	 * @return [type]          [description]
 	 */
+	/**
+	 * Put back the straight quotes of [commentary text="TIP"] in Markdown blocks.
+	 *
+	 * Jetpack's Markdown block (markdown-it, typographer on) saves
+	 * text="TIP" as text=“TIP” (typographer off: text=&quot;TIP&quot;) and
+	 * renders Markdown inside TIP as HTML, so the shortcode parser cuts the
+	 * tip at its first space. Decode the tip, strip tags, quote it again.
+	 *
+	 * @param  string $content post content
+	 * @return string
+	 */
+	static public function filter_fix_quotes( $content ) {
+		if ( false === strpos( $content, '[commentary text=' ) ) {
+			return $content;
+		}
+		return preg_replace_callback(
+			'/\[commentary text=(?:“|&#8220;|&quot;)(.*?)(?:”|&#8221;|&quot;)\]/su',
+			function ( $m ) {
+				$tip = wp_strip_all_tags( html_entity_decode( $m[1], ENT_QUOTES, 'UTF-8' ) );
+				return '[commentary text="' . esc_attr( $tip ) . '"]';
+			},
+			$content
+		);
+	}
 	static public function shortcode( $atts, $content = null, $tag='' ) {
 		// extract() is very bad form for hack/hhvm
 		$atts = shortcode_atts( array(
